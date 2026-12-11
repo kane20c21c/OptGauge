@@ -2,7 +2,7 @@
 # OptGauge 일일 보고 — launchd(com.stolab.optgauge.daily)가 매일 08:20 실행.
 # [이관 2026-07-20] 게이지 산출·보관 = LLV (daily_update 08:01 → optgauge_gauge
 #   → data/indicators/gauge_*.parquet). 검증 게이트(V1~V5)도 LLV 잡의 선행 게이트.
-# 여기서는 소비만: 신선도 확인 → narrate_daily → send_report (실패 시 에러 알림)
+# 여기서는 소비만: 준비 대기(wait_ready) → narrate_daily → send_report (실패 시 에러 알림)
 # [2026-08-06] 옵션 게이지는 **아침 체인 단독** — 저녁 잠정(19:00 LLV / 19:30 OptGauge)은 폐지.
 set -euo pipefail
 # 스크립트 위치 기준 저장소 루트로 이동 (머신 무관 — 미니/에어 공용)
@@ -17,25 +17,35 @@ LOG_DIR="output/logs"; mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/daily_$(date +%Y%m%d).log"
 
 on_error() {
-  "$PY" -c "
-import sys; sys.path.insert(0, '$MB')
+  # [2026-12-11] load_env() 누락으로 GMAIL_USER 미설정 → 알림 자체가 조용히 실패했다
+  # (12-10 실측: "에러 알림 메일 발송 실패: 환경변수 GMAIL_USER ..."). send_report.py 는
+  # 스스로 load_env() 를 부르지만 send_error_alert 는 부르지 않는다.
+  # 로그 마지막 몇 줄(실패 사유)을 본문에 싣는다 — '<' 등은 HTML 이스케이프.
+  "$PY" - "$MB" "$PWD/$LOG" <<'ALERT' || true
+import html, sys
+sys.path.insert(0, sys.argv[1])
+from lib.env_loader import load_env
 from lib.email_sender import send_error_alert
-send_error_alert('OptGauge 일일 파이프라인 실패', ['단계별 로그: $PWD/$LOG'])" || true
+load_env()
+log = sys.argv[2]
+try:
+    tail = [l.rstrip() for l in open(log, encoding="utf-8").read().splitlines()[-6:] if l.strip()]
+except Exception:
+    tail = []
+send_error_alert("OptGauge 일일 파이프라인 실패",
+                 [html.escape(f"단계별 로그: {log}")] + [html.escape(l) for l in tail])
+ALERT
 }
 trap on_error ERR
 
 {
   echo "=== OptGauge daily $(date '+%F %T') ==="
-  # 신선도 가드: LLV 게이지 최신일 < 옵션 parquet 최신일이면 중단 (LLV 잡 실패 신호)
-  "$PY" - <<'GUARD'
-import sys; sys.path.insert(0, ".")
-from optgauge.data_access import list_opt_dates, load_gauge
-last_opt = list_opt_dates()[-1]
-last_gauge = load_gauge()["Date"].max().strftime("%Y%m%d")
-if last_gauge < last_opt:
-    sys.exit(f"게이지 stale: gauge={last_gauge} < opt={last_opt} — LLV optgauge_gauge 잡 확인")
-print(f"게이지 신선도 OK: {last_gauge}")
-GUARD
+  # 준비 대기 (2026-12-11 Kane 승인 — 종전 '게이지 < 옵션 parquet' 가드 대체).
+  # 기준 = 오늘 직전 거래일. LLV 08:01 배치가 KRX 지연으로 늦게 끝나는 날을 기다린다
+  # (OPTGAUGE_WAIT_UNTIL 기본 10:00). 종전 가드는 둘이 똑같이 하루 늦으면 통과해
+  # 12-11 아침에 12-09 보고가 나갔다. 상세: optgauge/readiness.py 머리 주석.
+  # 미도달·stale 이면 비0 종료 → ERR trap → on_error 알림.
+  "$PY" scripts/wait_ready.py
   "$PY" scripts/narrate_daily.py
   "$PY" scripts/send_report.py
   # [2026-08-25 Kane 승인] YZ 병행 관측 대장 (개선 8 W6 · 명세서 v0.3 §4-2).

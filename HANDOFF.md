@@ -35,7 +35,8 @@ OptGauge 는 KOSPI200 파생시장의 **자세(posture)를 매일 기술하는 �
               ② optgauge.pipeline.build_gauge() → LLV data/indicators/gauge_*.parquet
 08:20  OptGauge  com.stolab.optgauge.daily
          → scripts/run_daily.sh
-              ① 신선도 가드 (gauge 최신일 < opt 최신일이면 중단)
+              ① wait_ready.py — 게이지가 '오늘 직전 거래일'에 도달할 때까지 60초 간격 대기
+                 (한도 10:00 · LLV 가 끝났는데 미도달이면 즉시 실패 → 에러 알림) [2026-12-11]
               ② narrate_daily.py    → output/daily_report.{md,html} + daily_report_easy.md
               ③ send_report.py      → 메일 발송 + output/.last_sent 갱신
               ④ yz_parallel_log.py  → output/yz_parallel_log.csv (실패 무시)
@@ -250,8 +251,12 @@ $STOLAB/OptGauge/
 ### 6-3. 운영 중 조용히 잘못될 수 있는 것
 
 10. **게이지 산출이 실패해도 소비자는 전일 데이터로 계속 돈다** — 게이트 실패 시 기존 parquet 을
-    유지하는 설계라서 **조용히 며칠 낡을 수 있다.** `run_daily.sh` 의 신선도 가드
-    (`gauge 최신일 < opt 최신일`)가 유일한 감지 장치다.
+    유지하는 설계라서 **조용히 며칠 낡을 수 있다.** 감지 장치는 `scripts/wait_ready.py`
+    (기준 = 오늘 직전 거래일, `optgauge/readiness.py`). ⚠ 2026-12-11 이전의 신선도 가드
+    (`gauge 최신일 < opt 최신일`)는 **둘이 똑같이 하루 늦으면 통과**해 KRX 지연일(12-03·12-10·
+    12-11)에 보고 누락·하루 전 보고 오발송이 났다 — 비교 대상을 다른 데이터가 아니라
+    **달력**으로 바꾼 이유. 결측 원천(VK 등)은 요약·섹션·메일 제목에 `⚠ 결측` 으로 표시되고,
+    빠진 보고일은 다음 메일 상단에 '미발송 보고'로 고지된다.
 11. **저녁 잠정 경로가 코드에 남아 있다** — `data_access.OPT_EVE_DIR` 폴백, homalone
     `gauge_data_status()` 의 `provisional` 분기. **정본 우선이라 무해**하고 새 잠정본은 더 이상
     생성되지 않는다. 재개하려면 `archive/` 에서 복구.

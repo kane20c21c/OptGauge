@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 import smtplib
 import sys
+from datetime import date
 from email.mime.application import MIMEApplication
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
@@ -37,6 +38,8 @@ from lib.env_loader import load_env, get_env, get_recipients  # MorningBrief 공
 
 import narrate_daily as nd  # 차트 빌더 재사용
 from optgauge.data_access import load_gauge
+from optgauge.narrate import MISSING_PREFIX
+from optgauge.readiness import fmt_day, load_calendar, trading_days_between
 from optgauge import report_layout as rl  # 양식 v2 공통 레이아웃 (대시보드와 공유)
 
 SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 465
@@ -63,6 +66,43 @@ def _easy_md(report_date: str) -> str | None:
     if f"report_date: {report_date}" not in first:
         return None
     return body
+
+
+def subject_for(report_md: str, report_date: str) -> str:
+    """메일 제목 — 플래그 + **결측 태그**(2026-12-11: 원천 결측일을 제목에서 바로 알 수 있게)."""
+    subject = f"[OptGauge] 일일 보고 {report_date}"
+    flags = re.search(r"^- 플래그: (.+)$", report_md, re.M)
+    if flags and flags.group(1).strip() != "플래그 없음":
+        subject += f" · {flags.group(1).strip()}"
+    miss = re.search(rf"^- {re.escape(MISSING_PREFIX)}(.+?) — ", report_md, re.M)
+    if miss:
+        subject += f" · 결측({miss.group(1).strip()})"
+    return subject
+
+
+def missed_days(prev_sent: str | None, report_date: str, cal: dict[str, bool]) -> list[date]:
+    """직전 발송일과 이번 보고일 사이에 **발송되지 않은 거래일** (2026-12-11 Kane 승인).
+
+    12-03(12-02 보고)·12-10(12-09 보고) 처럼 수집 지연으로 빠진 날이 메일만 봐서는
+    드러나지 않았다. 직전 발송일을 모르면(첫 실행·파일 손상) 빈 목록.
+    """
+    if not prev_sent:
+        return []
+    try:
+        a, b = date.fromisoformat(prev_sent.strip()), date.fromisoformat(report_date)
+    except ValueError:
+        return []
+    return trading_days_between(a, b, cal)
+
+
+def missed_notice_html(days: list[date]) -> str:
+    if not days:
+        return ""
+    txt = " · ".join(fmt_day(d) for d in days)
+    return (f'<div style="max-width:680px;margin:0 auto 10px;padding:10px 14px;'
+            f'background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;'
+            f'color:#9a3412;font-size:13px;">⚠ 미발송 보고: {txt} — 데이터 수집 지연으로 '
+            f'발송되지 않았습니다. 해당일 수치는 대시보드에서 확인할 수 있습니다.</div>')
 
 
 def build_html_and_images(report_md: str, df: pd.DataFrame, i: int):
@@ -124,12 +164,15 @@ def main() -> None:
         raise RuntimeError(f"gauge_layer_b 에 보고일 없음: {report_date}")
     i = int(idx[0])
 
-    flags = re.search(r"^- 플래그: (.+)$", report_md, re.M)
-    subject = f"[OptGauge] 일일 보고 {report_date}"
-    if flags and flags.group(1).strip() != "플래그 없음":
-        subject += f" · {flags.group(1).strip()}"
+    subject = subject_for(report_md, report_date)
 
     html, images = build_html_and_images(report_md, df, i)
+    prev_sent = STATE.read_text().strip() if STATE.exists() else None
+    missed = missed_days(prev_sent, report_date, load_calendar())
+    if missed:
+        html = missed_notice_html(missed) + html
+        print(f"⚠ 미발송 보고 고지: {', '.join(fmt_day(d) for d in missed)} "
+              f"(직전 발송 {prev_sent})")
 
     load_env()
     user = get_env("GMAIL_USER", required=True)

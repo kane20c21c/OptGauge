@@ -528,6 +528,9 @@ def _g4(df, i, row) -> list[str]:
 def _g5(df, i, row) -> list[str]:
     L = [f"### G5 — VKOSPI (거래소 공식 모델프리 변동성지수 — ATM IV 와의 괴리 = OTM 꼬리 보험료의 두께){_flag(row, 'VK', True)}"]
     L.append(f"- VK **{_f(row['VK'])}** ({_pcts(row, 'VK')}) · ΔVK {_f(row.get('dVK'), '{:+.2f}')}")
+    if not _fin(row.get("VK")):
+        L.append(f"- {MISSING_PREFIX}당일 VKOSPI 미수집 (LLV KRX 수집 실패) — VK·basis·basis_adj "
+                 "판정 보류 ('—' 는 0 이 아니라 값 없음)")
     basis = row.get("VK_basis")
     # 개선 6 (2026-08-04): **주(主) 서술은 만기조정 basis**.
     # VKOSPI 는 30 달력일 상수만기라 근월 잔존이 줄수록 무게중심이 차월로 옮겨간다 —
@@ -606,6 +609,19 @@ def _headline(df, i, row) -> str:
     return " · ".join(parts)
 
 
+# 핵심 원천 결측 (2026-12-11 Kane 승인): LLV 의 KRX 수집이 실패한 날(12-10 VKOSPI)
+# 게이지 행은 만들어지지만 원천 컬럼이 NaN 이다. 대시보드에 'nan' 이 수치처럼 찍히고
+# 보고서에는 '—' 만 남아 결측인지 알 수 없었다 → 요약·해당 섹션·메일 제목에 명시한다.
+# ⚠ 원천(입력) 컬럼만 본다 — BF_blend30 처럼 **설계상** 결측이 나는 파생 지표는 제외.
+CORE_INPUTS = {"S": "KOSPI200", "ATM_IV": "ATM IV", "VK": "VKOSPI", "PCR_OI_all": "미결제(OI)"}
+MISSING_PREFIX = "⚠ 결측: "
+
+
+def missing_inputs(row) -> list[str]:
+    """당일 행에서 비어 있는 핵심 원천의 표시명 목록."""
+    return [label for col, label in CORE_INPUTS.items() if not _fin(row.get(col))]
+
+
 def _summary_flags(row, metrics) -> str:
     fs = [f"{m} {row[f'{m}__flag']}" for m in metrics
           if isinstance(row.get(f"{m}__flag"), str) and row[f"{m}__flag"]]
@@ -647,6 +663,10 @@ def narrate(df: pd.DataFrame, date=None) -> str:
 
     # ── 요약 ──
     L += ["## 요약", f"- {_headline(df, i, row)}", f"- 플래그: {_summary_flags(row, SUMMARY_METRICS)}"]
+    miss = missing_inputs(row)
+    if miss:
+        L.append(f"- {MISSING_PREFIX}{', '.join(miss)} — LLV 수집 실패, 관련 게이지 판정 보류 "
+                 "(재수집 후 재생성 필요)")
     st, sd = row.get("State8"), row.get("Struct_days")
     if isinstance(st, str) and st:
         tr, td = row.get("VK_trend"), row.get("VK_trend_days")
