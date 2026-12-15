@@ -22,10 +22,10 @@
   **[이관 완료 2026-07-20 — hillstorm 패턴]**: LLV `daily_update`(08:01) 말미가
   `scripts/optgauge_gauge.py` 로 pytest V1~V5 게이트 → `optgauge.pipeline.build_gauge()` 를
   **호출만** 하고 (수식·오케스트레이션 복제 금지 — indicator_calculator 의 hillstorm 규율과 동일),
-  산출을 LLV `data/indicators/gauge_*.parquet` 에 저장. OptGauge 08:20 잡은 소비만
+  산출을 LLV `data/indicators/gauge_*.parquet` 에 저장. OptGauge 08:08 잡은 소비만
   (준비 대기 `wait_ready` → narrate → 메일 — 2026-12-11 신선도 가드 대체). 소비자 공용 로더 = `optgauge.data_access.load_gauge()`.
   **[저녁 잠정 체인 폐지 2026-08-06 Kane 결정 — 도입 2026-07-20, 운영 3주]**:
-  옵션 게이지는 **아침 확정 체인 단독**으로 돈다 (LLV 08:01 → OptGauge 08:20).
+  옵션 게이지는 **아침 확정 체인 단독**으로 돈다 (LLV 08:01 아침 단계 → OptGauge 08:08 — 2026-12-15 08:20 에서 당김, 준비 대기가 LLV 종료를 기다린다).
   근거(12거래일 7/21~8/5 실측, `output/prov_vs_final.csv`): KIS 저녁 IV 는 KRX 확정과
   **계통적으로 다른 값** — 행 단위 IV 불일치율 ~100%, ATM_IV |차| 중앙 6.7%p·최대 26.8%p,
   TS_diff 12/12일 임계 초과, **Skew 부호 반전 6/12일**. 반면 **OI·PCR 은 12/12일 완전 일치**.

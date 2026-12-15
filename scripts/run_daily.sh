@@ -1,5 +1,5 @@
 #!/bin/zsh
-# OptGauge 일일 보고 — launchd(com.stolab.optgauge.daily)가 매일 08:20 실행.
+# OptGauge 일일 보고 — launchd(com.stolab.optgauge.daily)가 매일 08:08 실행 (2026-12-15 08:20 → 08:08, 케인 — 준비 대기가 LLV 아침 단계 종료를 기다린다).
 # [이관 2026-07-20] 게이지 산출·보관 = LLV (daily_update 08:01 → optgauge_gauge
 #   → data/indicators/gauge_*.parquet). 검증 게이트(V1~V5)도 LLV 잡의 선행 게이트.
 # 여기서는 소비만: 준비 대기(wait_ready) → narrate_daily → send_report (실패 시 에러 알림)
