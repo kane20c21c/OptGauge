@@ -175,9 +175,9 @@ def test_v11_16_subject_tags_missing():
     md = ("# OptGauge 일일 보고 — 2026-12-10 (목)\n\n## 요약\n- KOSPI200 823.90\n"
           "- 플래그: 플래그 없음\n"
           f"- {MISSING_PREFIX}VKOSPI — LLV 수집 실패, 관련 게이지 판정 보류 (재수집 후 재생성 필요)\n")
-    assert sr.subject_for(md, "2026-12-10") == "[OptGauge] 일일 보고 2026-12-10 · 결측(VKOSPI)"
+    assert sr.subject_for(md, "2026-12-10") == "[R&O: OptG] 일일보고 2026-12-10 · 결측(VKOSPI)"
     md2 = md.replace("플래그 없음", "CPgap_front HIGH").replace(f"- {MISSING_PREFIX}", "- x")
-    assert sr.subject_for(md2, "2026-12-10") == "[OptGauge] 일일 보고 2026-12-10 · CPgap_front HIGH"
+    assert sr.subject_for(md2, "2026-12-10") == "[R&O: OptG] 일일보고 2026-12-10 · CPgap_front HIGH"
 
 
 # ── 미발송 고지 ────────────────────────────────────────────

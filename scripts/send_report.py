@@ -70,7 +70,7 @@ def _easy_md(report_date: str) -> str | None:
 
 def subject_for(report_md: str, report_date: str) -> str:
     """메일 제목 — 플래그 + **결측 태그**(2026-12-11: 원천 결측일을 제목에서 바로 알 수 있게)."""
-    subject = f"[OptGauge] 일일 보고 {report_date}"
+    subject = f"[R&O: OptG] 일일보고 {report_date}"   # 이름표 (2026-12-16 케인)
     flags = re.search(r"^- 플래그: (.+)$", report_md, re.M)
     if flags and flags.group(1).strip() != "플래그 없음":
         subject += f" · {flags.group(1).strip()}"
