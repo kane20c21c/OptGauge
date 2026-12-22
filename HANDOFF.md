@@ -309,7 +309,7 @@ $STOLAB/
 |---|---|---|
 | **KRX Open API (drv 카테고리)** | LLV 수집 | ⚠ **파생상품 권한 별도 신청** 필요. 평일 08:00~18:00 에만 응답 |
 | **KIS** | LLV (지수·실시간) | LLV `.env` |
-| **Anthropic Messages API** | `optgauge/translate.py` (쉬운 번역), homalone `optgauge_claude.py` | 모델 기본값 `claude-sonnet-4-6` (`OPTGAUGE_EASY_MODEL` 로 오버라이드). **실패해도 발송은 계속** |
+| **Anthropic Messages API** | `optgauge/translate.py` (쉬운 번역), homalone `optgauge_claude.py` | 쉬운 번역 = `claude-opus-5-6` (`OPTGAUGE_EASY_MODEL` 로 오버라이드), 자유질문 = `claude-sonnet-5-6`, 둘 다 effort `high` (케인 2026-12-23). **실패해도 발송은 계속** |
 | **Gmail SMTP** | `scripts/send_report.py` | `smtp.gmail.com:465`, 자격증명은 MorningBrief |
 
 ### 7-4. 파이썬 패키지 `[사실: import 문 기준]`

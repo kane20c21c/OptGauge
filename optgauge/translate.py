@@ -25,9 +25,10 @@ GUIDE_PATH = PROJECT_ROOT / "docs" / "쉬운번역_가이드.md"
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
-MODEL = os.environ.get("OPTGAUGE_EASY_MODEL", "claude-sonnet-4-6")
-MAX_TOKENS = 2500
-TIMEOUT_S = 90
+MODEL = os.environ.get("OPTGAUGE_EASY_MODEL", "claude-opus-5-6")   # 케인 2026-12-23 (종전 Sonnet 4.6)
+EFFORT = "high"
+MAX_TOKENS = 16000      # '생각 + 답' 합계 상한 (5.x 는 생각을 끌 수 없다)
+TIMEOUT_S = 300
 
 _USER_TMPL = (
     "다음은 오늘의 OptGauge 일일 보고 정본이다. 가이드에 따라 '쉬운 번역'을 생성하라.\n"
@@ -66,6 +67,7 @@ def translate_easy(report_md: str) -> str | None:
     body = {
         "model": MODEL,
         "max_tokens": MAX_TOKENS,
+        "output_config": {"effort": EFFORT},
         "system": system,
         "messages": [{"role": "user",
                       "content": _USER_TMPL.format(report=report_md)}],
