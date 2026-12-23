@@ -56,6 +56,9 @@ trap on_error ERR
   # ⚠ 한시적 — 병행 종료 판정(v0.3 §11-3) 후 이 블록과 스크립트를 함께 제거할 것.
   "$PY" scripts/yz_parallel_log.py \
     || echo "⚠ yz_parallel_log 실패 — 보고 체인 영향 없음 (다음 실행이 복원)"
+  # 스마트머니 판정 채점 대장 (2026-12-23 케인) — 발송 뒤, 실패해도 보고 체인에 영향 없음
+  "$PY" scripts/smart_log.py \
+    || echo "⚠ smart_log 실패 — 보고 체인 영향 없음 (다음 실행이 복원)"
   # [2026-08-06 Kane 결정] 저녁 잠정 체인 폐지 — verify_provisional /
   # check_provisional_stale 단계 제거 (scripts/archive/ 로 이동).
   # 근거: 12거래일 실측에서 KIS 잠정 IV 가 KRX 확정과 계통적으로 달랐다
