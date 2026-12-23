@@ -4,7 +4,7 @@ narrate() 정본 markdown → Anthropic Messages API 로 '쉬운 번역' markdow
 
 설계 (하이브리드 규율):
   - 숫자·백분위·플래그·가드는 narrate(코드)가 확정 — 여기서는 **번역만** 한다.
-  - 시스템 프롬프트 = docs/쉬운번역_가이드.md (정본, 그대로 투입).
+  - 시스템 프롬프트 = docs/쉬운번역_가이드.md (정본, 그대로 투입) + LLV 공통 문체(STYLE_RULES).
   - 어떤 실패(키 없음/네트워크/타임아웃/빈 응답)에도 None 반환 —
     **호출측은 번역 없이 보고를 계속 발송한다. 발송을 절대 막지 않는다.**
 
@@ -54,13 +54,25 @@ def _api_key() -> str | None:
         return None
 
 
+def _style_rules() -> str:
+    """StoLab 공통 문체 (정본 = LLV stolab_data/writing_style.py, 케인 2026-12-23). 못 읽으면 빈 문자열 — 번역은 계속한다."""
+    try:
+        from .data_access import LLV_PATH
+        if str(LLV_PATH) not in sys.path:
+            sys.path.append(str(LLV_PATH))
+        from stolab_data.writing_style import STYLE_RULES  # type: ignore
+        return f"\n\n{STYLE_RULES}\n"
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def translate_easy(report_md: str) -> str | None:
     """정본 보고 markdown → 쉬운 번역 markdown. 실패 시 None (예외 전파 금지)."""
     key = _api_key()
     if not key:
         return None
     try:
-        system = GUIDE_PATH.read_text(encoding="utf-8")
+        system = GUIDE_PATH.read_text(encoding="utf-8") + _style_rules()
     except Exception:
         return None
 

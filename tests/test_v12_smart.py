@@ -86,14 +86,28 @@ def _row(**k):
 
 def test_report_lines_and_box(tmp_path):
     L = sm.section_lines(_row())
-    assert [x for x in L if x.startswith("- ")][1].startswith("- 헤지") and "68% (137일" in "".join(L)
+    assert [x for x in L if x.startswith("- ")][1].startswith("- 헤지") and "68% (평소 55% · 137일)" in "".join(L)
     md = ("# OptGauge 일일 보고 — 2026-12-21 (월)\n\n## 요약\n- KOSPI200 800\n" + "\n".join(sm.summary_lines(_row()))
           + "\n- 가드: 해당 없음\n\n" + "\n".join(L) + "\n## 게이지 상세\n### G1 — IV (설명)\n- ATM IV **30%**\n\n---\n_원칙_")
     rep = rl.parse_report(md)
     assert rep.summary == ["KOSPI200 800"] and rep.guards == ["해당 없음"] and len(rep.smart) == 5
     for compact in (True, False):
         h = rl.build_body(rep, rl.parse_easy(None), {}, compact=compact)
-        assert h.count("스마트머니는 지금") == 1 and "#ef5350" in h and h.index("헤지 (비중") < h.index("베팅 (비중") < h.index("무게: 상승 쪽")
+        assert h.count("스마트머니는 지금") == 1 and "#ef5350" in h and h.index("헤지:") < h.index("베팅:") < h.index("무게: 상승 쪽")
+
+
+def test_report_has_no_internal_rule_numbers():
+    """본문에 내부 규칙 번호·개발 메모를 싣지 않는다 (2026-12-23 케인)."""
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "optgauge" / "narrate.py").read_text(encoding="utf-8")
+    body = [x for x in re.findall(r'f?"((?:[^"\\\\]|\\\\.)*)"', re.sub(r'(?s)""".*?"""', "", re.sub(r"(?m)#.*$", "", src)))]
+    assert not [x for x in body if re.search(r"함정 ?[\dⓐ-ⓩ]|개선 \d|명세서 G|초안|정본\.", x)]
+
+
+def test_repeated_tags_are_joined():
+    out = rl.easy_bullets("[팩트] 하나. [해석] 둘. [팩트] 셋.", rl.Footnotes())
+    assert len(out) == 2 and "하나. 셋." in out[0]
 
 
 def test_missing_data_is_said_plainly():

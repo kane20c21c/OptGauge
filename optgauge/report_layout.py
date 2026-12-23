@@ -264,9 +264,10 @@ def easy_bullets(text: str, notes: Footnotes) -> list[str]:
         return []
     out = []
     for tag, mark in (("[팩트]", _MARK_TAG_F), ("[해석]", _MARK_TAG_I)):
-        m = re.search(re.escape(tag) + r"(.+?)(?=\[팩트\]|\[해석\]|$)", text, re.S)
-        if m and m.group(1).strip():
-            out.append(mark + _split_caution(m.group(1).strip(), notes))
+        # 같은 꼬리표가 여러 번 나오면 이어 붙인다 (종전엔 첫 조각만 남고 뒤가 사라졌다 — 2026-12-23)
+        s = " ".join(x.strip() for x in re.findall(re.escape(tag) + r"(.+?)(?=\[팩트\]|\[해석\]|$)", text, re.S) if x.strip())
+        if s:
+            out.append(mark + _split_caution(s, notes))
     return out
 
 
@@ -349,10 +350,10 @@ def build_body(report: Report, easy: Easy, charts: dict[str, str], *,
         intro += f'<p style="{S["lead"]}">{inline(stage)}</p>'
     if overall:
         intro += (f'<div style="{S["overall"]}">'
-                  f'<b style="{S["overall_lb"]}">전체 한 문단</b>{inline(overall)}</div>')
+                  f'<b style="{S["overall_lb"]}">정리</b>{inline(overall)}</div>')
 
     parts = [f'<h1 style="{S["h1"]}">OptGauge 일일 보고 — {report.date}</h1>',
-             f'<p style="{S["sub"]}">KRX 확정본 · 매일 아침 발송</p>',
+             f'<p style="{S["sub"]}">KRX 확정본</p>',
              smart_block(report.smart)]
     if head_chart:
         parts.append(

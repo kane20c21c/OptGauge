@@ -69,7 +69,7 @@ def _f(v, fmt="{:.2f}", na="—"):
 
 
 def _pcts(row, m, sample_note: str = ""):
-    """백분위 묶음 문자열 — **롤60 · 롤250 · Z** 만.
+    """백분위 묶음 문자열 — **롤60 · 롤250** 만 (Z 는 2026-12-23 문장 간결화 때 뺐다. 컬럼은 그대로).
 
     [2026-08-28 Kane] 게이지 상세에서 **전체기간 항(P_full)을 표시하지 않는다**.
     "롤60·롤250까지면 충분" — 2026 극단 레짐에서 전체기간 백분위는 연중 포화라
@@ -81,10 +81,8 @@ def _pcts(row, m, sample_note: str = ""):
       2026-08-07 — PCT_FULL_EXCLUDE). 이제 전 지표가 같은 형식이므로 그 분기는
       사라졌지만, 짧은 표본을 고지하는 sample_note 는 그대로 살아 있다.
     """
-    p60, p250, z = (row.get(f"{m}__P_roll60"), row.get(f"{m}__P_roll250"),
-                    row.get(f"{m}__Z"))
-    s = " · ".join([f"롤60 {_f(p60, '{:.0f}')}%ile", f"롤250 {_f(p250, '{:.0f}')}%ile",
-                    f"Z {_f(z, '{:+.1f}')}"])
+    p60, p250 = row.get(f"{m}__P_roll60"), row.get(f"{m}__P_roll250")
+    s = f"롤60 {_f(p60, '{:.0f}')}%ile · 롤250 {_f(p250, '{:.0f}')}%ile"
     return f"{s}, {sample_note}" if sample_note else s
 
 
@@ -194,12 +192,10 @@ def _liquidity_lines(row) -> list[str]:
     cg = row.get("CPgap_front")
     if not _fin(cg):
         return []
-    L = [f"- 유동성 대리: 근월 ATM C/P IV 괴리 **{cg:.2f}%p** "
-         f"({_pcts(row, 'CPgap_front')}){_flag(row, 'CPgap_front')} — "
-         "가장 촘촘해야 할 지점의 가격 마찰. 호가 스프레드 자체는 아님(대리)"]
+    L = [f"- 근월 ATM 콜·풋 IV 괴리 **{cg:.1f}%p** ({_pcts(row, 'CPgap_front')}){_flag(row, 'CPgap_front')}"]
     fl = row.get("CPgap_front__flag")
     if isinstance(fl, str) and "HIGH" in fl:
-        L.append("- 관측: 근월 ATM 마찰 확대 — 원인은 호가 데이터가 없어 확정 불가 (실측: 지수 −3% 이하 날 중앙 2.85%p vs 평상 1.00%p)")
+        L.append("- 관측: 근월 ATM 가격 마찰 확대 (원인 미확인)")
     return L
 
 
@@ -222,8 +218,8 @@ def _yz_lines(df, i, row) -> list[str]:
     # 일치일엔 침묵). 실현 다리를 무엇으로 재느냐가 판정을 뒤집는 날이라는 뜻이다.
     v, vy = row.get("VRP"), row.get("VRP_YZ")
     if _fin(v) and _fin(vy) and (v < 0) != (vy < 0):
-        L.append(f"- ⚠ 가드: VRP {v:+.2f}%p 와 VRP_YZ {vy:+.2f}%p 의 **부호가 갈림** — "
-                 "실현 다리의 추정량 선택이 판정을 가르는 날. 병행 관측 대장(§4-2)에 적재 중")
+        L.append(f"- ⚠ 가드: VRP {v:+.1f}%p · VRP_YZ {vy:+.1f}%p 부호 엇갈림 — "
+                 "재는 방식에 따라 보험료가 싸다·비싸다가 뒤집히는 날")
 
     exit_line = _yz_window_exit(df, i)
     if exit_line:
@@ -264,24 +260,23 @@ def _yz_window_exit(df, i) -> str | None:
     if not hits:
         return None
     d, r, left = max(hits, key=lambda h: abs(h[1]))   # 가장 큰 급변일 하나만
-    return (f"- 가드(함정 ⓑ): 창 20 안에 지수 {r:+.1f}% 급변일({pd.Timestamp(d):%m-%d})이 있음 "
-            f"— 약 {left}거래일 뒤 창 이탈 시 YZ20 이 계단식 하락. "
-            "**그 하락은 변동 진정이 아니라 창 이동** (수치 근사 — 옵션 거래일 기준 계산)")
+    return (f"- 가드: {pd.Timestamp(d):%m-%d} 지수 {r:+.1f}% 급변일이 약 {left}거래일 뒤 계산 구간에서 빠짐 — "
+            "그때 YZ20 급락은 진정이 아니라 계산 구간 이동")
 
 
 def _g1(df, i, row) -> list[str]:
-    L = [f"### G1 — IV 수준·변화 (시장이 예상하는 지수의 연율 변동성 — 수준과 변화){_flag(row, 'ATM_IV', True)}{_flag(row, 'VRP', True)}{_flag(row, 'VRP_fast', True)}{_flag(row, 'YZ20', True)}{_flag(row, 'on_share', True)}"]
+    L = [f"### G1 — IV 수준·변화 (시장이 예상하는 지수 변동성){_flag(row, 'ATM_IV', True)}{_flag(row, 'VRP', True)}{_flag(row, 'VRP_fast', True)}{_flag(row, 'YZ20', True)}{_flag(row, 'on_share', True)}"]
     iv = row["ATM_IV"]
     monthly = iv / np.sqrt(12) if np.isfinite(iv) else np.nan
-    L.append(f"- ATM IV **{_f(iv)}%** ({_pcts(row, 'ATM_IV')}) · "
-             f"ΔIV {_f(row.get('dATM_IV'), '{:+.2f}')}%p · 월환산 ±{_f(monthly, '{:.1f}')}%")
+    L.append(f"- ATM IV **{_f(iv, '{:.1f}')}%** ({_pcts(row, 'ATM_IV')}) · "
+             f"전일 대비 {_f(row.get('dATM_IV'), '{:+.1f}')}%p · 한 달 ±{_f(monthly, '{:.1f}')}%")
     # 개선 8 (2026-08-07): YZ20 병기. **VRP 의 주(主)는 RV20** — YZ 는 참고값이다
     # (개선 6 에서 basis_adj 를 주로 둔 것과 반대 방향인데 의도적: basis 는 naive 쪽의
     #  기계적 편향이 입증됐고, 여기는 아직 그 증거가 없다. 60거래일 병행이 증거를 만든다).
-    yz_txt = f" / YZ20 {_f(row.get('YZ20'))}" if "YZ20" in row.index else ""
-    vrp_yz = f" (참고 VRP_YZ {_f(row.get('VRP_YZ'), '{:+.2f}')}%p)" if "VRP_YZ" in row.index else ""
-    L.append(f"- RV20 {_f(row['RV20'])} / RV_fast {_f(row['RV_fast'])}{yz_txt} → "
-             f"VRP **{_f(row['VRP'], '{:+.2f}')}%p** / VRP_fast {_f(row['VRP_fast'], '{:+.2f}')}%p{vrp_yz}")
+    yz_txt = f" / YZ20 {_f(row.get('YZ20'), '{:.1f}')}" if "YZ20" in row.index else ""
+    vrp_yz = f" (VRP_YZ {_f(row.get('VRP_YZ'), '{:+.1f}')}%p)" if "VRP_YZ" in row.index else ""
+    L.append(f"- RV20 {_f(row['RV20'], '{:.1f}')} / RV_fast {_f(row['RV_fast'], '{:.1f}')}{yz_txt} → "
+             f"VRP **{_f(row['VRP'], '{:+.1f}')}%p** / VRP_fast {_f(row['VRP_fast'], '{:+.1f}')}%p{vrp_yz}")
     L += _yz_lines(df, i, row)
     L += _liquidity_lines(row)
 
@@ -291,42 +286,40 @@ def _g1(df, i, row) -> list[str]:
         ret = (s1 / s0 - 1) * 100 if np.isfinite(s0) and np.isfinite(s1) and s0 > 0 else np.nan
         div = row.get("dATM_IV")
         if np.isfinite(ret) and abs(ret) >= SHOCK_RET and np.isfinite(div) and abs(div) < 2.0:
-            L.append(f"- 관측: 지수 {ret:+.1f}% 급변에 ΔIV {div:+.2f}%p — 변동 대비 IV 반응 미미")
+            L.append(f"- 관측: 지수 {ret:+.1f}% 급변에도 IV {div:+.1f}%p — 반응 미미")
 
     vrp = row["VRP"]
     if np.isfinite(vrp) and vrp < 0:
         streak = _neg_streak(df, i, "VRP")
         state, why = vrp_state(df, i)
         if state == "후행":
-            L.append(f"- ⚠ 가드(함정 7): VRP 음전환 {streak}거래일째 — {why} "
-                     f"→ **후행 잔상 후보** (RV 윈도의 구조적 꼬리, 정보가치 제한)")
+            L.append(f"- ⚠ 가드: VRP 음전환 {streak}거래일째 ({why}) "
+                     f"— 지난 쇼크의 잔상, 참고만")
         elif state == "진행중":
-            L.append(f"- ⚠ 가드(함정 7): VRP 음전환 {streak}거래일째 — {why} "
-                     f"→ **쇼크 진행/직후 구간**")
+            L.append(f"- ⚠ 가드: VRP 음전환 {streak}거래일째 ({why}) "
+                     f"— **쇼크 진행 중·직후**")
         else:
-            L.append(f"- ⚠ 가드(함정 7): VRP 음전환 {streak}거래일째 — {why} "
-                     f"→ **선행(평온기) 음전환 = 조기경보 후보** (2020·2026 쇼크 2~4주 전 출현 사례, 표본 2)")
+            L.append(f"- ⚠ 가드: VRP 음전환 {streak}거래일째 ({why}) "
+                     f"— **조기경보 가능성** (쇼크 2~4주 전 출현 사례 2회)")
         if _is_expiry_day(df, i):
-            L.append("- 가드(함정 9): 만기일 — IV·VRP 하락엔 만기 이벤트 프리미엄 소멸 성분 병기 "
-                     "(ΔRV20 무반응 동반이면 무게 ↑)")
+            L.append("- 가드: 만기일 — IV·VRP 하락에 만기 효과 섞임")
         rvf = _col_rising(df, i, "RV_fast")
         if rvf is not None:
-            L.append(f"- 교차확인: RV_fast(λ=0.90) 5거래일 {'상승 — 실현변동 재점화 진행 중' if rvf else '하락 — 쇼크 잔향 소멸 국면'}")
+            L.append(f"- 교차확인: RV_fast 5거래일 {'상승 — 실제 변동 다시 확대' if rvf else '하락 — 쇼크 여진 감소'}")
     elif np.isfinite(vrp):
-        L.append("- VRP 양수 — 보험료가 실현변동을 상회하는 통상 상태 (함정 3: 보험료 ≠ 객관 확률)")
+        L.append("- VRP 양수 — 보험료가 실제 변동보다 비싼 통상 상태")
     return L
 
 
 def _g2(df, i, row) -> list[str]:
-    L = [f"### G2 — 스큐 (풋−콜 IV 차 — 하방 보험의 상대 가격, vol-조정 ±0.5σ){_flag(row, 'Skew', True)}"]
-    L.append(f"- Skew **{_f(row['Skew'])}%p** ({_pcts(row, 'Skew')}) · 스큐의 상대적 크기 {_f(row.get('Skew_norm'))} (Skew÷ATM IV — 레짐 간 비교용)")
+    L = [f"### G2 — 스큐 (풋−콜 IV 차 — 하방 보험의 상대 가격){_flag(row, 'Skew', True)}"]
+    L.append(f"- Skew **{_f(row['Skew'], '{:.1f}')}%p** ({_pcts(row, 'Skew')}) · IV 대비 {_f(row.get('Skew_norm'))}")
     # BF — 양 날개 볼록도 (개선 2, 2026-07-29). Skew(=−RR)는 좌우 '차이'만 보므로
     # 양 날개가 함께 움직이는 변화를 원리적으로 못 본다. "양극단 프리미엄"의 측정치는 BF.
     bf = row.get("BF_05s")
     if "BF_05s" in row.index:   # 구버전 산출본에는 없음 → 줄 자체를 생략
-        L.append(f"- BF(양 날개 볼록도) **{_f(bf, '{:+.2f}')}%p** ({_pcts(row, 'BF_05s')})"
-                 f"{_flag(row, 'BF_05s')} · ΔBF {_f(row.get('dBF_05s'), '{:+.2f}')} — "
-                 "(IV_put+IV_call)/2 − ATM IV. **Skew 는 좌우 기울기(RR = −Skew), BF 는 양 날개 높이**")
+        L.append(f"- 양 날개(BF) **{_f(bf, '{:+.1f}')}%p** ({_pcts(row, 'BF_05s')})"
+                 f"{_flag(row, 'BF_05s')} · 전일 대비 {_f(row.get('dBF_05s'), '{:+.1f}')}")
         # 교차검증은 **백분위**로 한다 (원값 부호가 아니라). BF 와 basis 는 단위·스케일이
         # 다르므로 부호 일치는 정보가 거의 없다 — 실제로 2026-07-28 은 부호는 같았으나
         # 롤60 백분위가 28 vs 3 으로 갈렸다 (±0.5σ 안쪽은 평범, 원격 꼬리만 얇음).
@@ -340,23 +333,21 @@ def _g2(df, i, row) -> list[str]:
         aligned = bool(row.get("BF_blend30_ok")) and _fin(row.get("BF_blend30"))
         if aligned:
             wing, pb = row.get("BF_blend30"), row.get("BF_blend30__P_roll60")
-            wlabel, axis_note = "BF_blend30", "30일 정렬·vega가중"
+            wlabel = "30일 날개"
         else:
             wing, pb = bf, row.get("BF_05s__P_roll60")
-            wlabel, axis_note = "BF", "근월 전용 — **날개 축 미정렬**"
+            wlabel = "근월 날개"
         if _fin(wing) and _fin(basis) and _fin(pb) and _fin(pv):
-            head = (f"- 교차검증(기준 2종, 롤60 백분위): {wlabel} {wing:+.2f}%p ({pb:.0f}%ile · ±0.5σ 두 점, {axis_note}) vs "
-                    f"basis_adj {basis:+.2f}%p ({pv:.0f}%ile · 모델프리 전 행사가 적분·만기조정) — ")
+            head = (f"- 꼬리 두께(롤60): {wlabel} {wing:+.1f}%p ({pb:.0f}%ile) · "
+                    f"전 행사가 {basis:+.1f}%p ({pv:.0f}%ile) — ")
             if abs(pb - pv) < BF_BASIS_DIVERGE:
-                L.append(head + "두 기준 정합 (꼬리 두께 판정 일치)")
+                L.append(head + "두 기준 일치")
             else:
-                why = ("**날개 축 미정렬** (차월 저유동으로 BF_blend30 결측, 근월 BF 폴백) — 꼬리 판단 보류" if not aligned
-                       else f"멀리 있는 꼬리가 ±0.5σ 안쪽보다 {'얇음' if pv < pb else '두꺼움'}")
-                L.append(head + f"**⚠ 괴리 {abs(pb - pv):.0f}%ile포인트** (초안 임계 {BF_BASIS_DIVERGE:.0f}) — {why}")
+                why = ("차월 거래 부족, 꼬리 판단 보류" if not aligned
+                       else f"먼 꼬리가 가까운 날개보다 {'얇음' if pv < pb else '두꺼움'}")
+                L.append(head + f"**⚠ {abs(pb - pv):.0f}%ile포인트 차이** — {why}")
         if not aligned and _fin(row.get("CPgap_next")):
-            L.append(f"- ⚠ 가드(개선 7): 차월 ATM C/P 괴리 {row['CPgap_next']:.1f}%p "
-                     f"(≥ {CPGAP_NEXT_GATE:.0f}%p) — 차월 저유동으로 **날개 축 30일 정렬 불가**. "
-                     "교차검증은 근월 BF 폴백이며, 괴리가 나와도 만기 불일치 성분을 분리할 수 없다")
+            L.append(f"- ⚠ 가드: 차월 ATM 콜·풋 IV 괴리 {row['CPgap_next']:.1f}%p — 차월 거래 부족, 꼬리 두께 비교 신뢰도 낮음")
     z = row.get("Skew__Z")
     if _fin(z) and abs(z) >= 1.5:
         d = "확대" if z > 0 else "축소"
@@ -366,18 +357,16 @@ def _g2(df, i, row) -> list[str]:
             d = "확대" if dsk > 0 else "축소"
             lead_put = abs(dp) >= abs(dc)
             lead = ("풋IV " + ("상승" if dp > 0 else "하락")) if lead_put else ("콜IV " + ("상승" if dc > 0 else "하락"))
-            L.append(f"- 귀속 분해(함정 2): ΔIV_put {dp:+.2f} / ΔIV_call {dc:+.2f} (ΔSkew {dsk:+.2f}) → 스큐 {d}는 **{lead} 주도**")
+            L.append(f"- 스큐 {d} — **{lead} 주도** (풋 {dp:+.1f} / 콜 {dc:+.1f})")
         else:
-            L.append(f"- ⚠ 가드(함정 2): 스큐 {d} 급변 — 귀속 분해 필요 (풋IV 주도 / 콜IV 주도 / "
-                     "풋 공급 / 기계적 평탄화 — 4경로가 반대 해석). 분해 컬럼(dIV_put05s/dIV_call05s)은 재빌드 후 가용")
+            L.append(f"- ⚠ 가드: 스큐 {d} 급변 — 풋·콜 중 어느 쪽 움직임인지 미확인")
     return L
 
 
 def _g3(df, i, row) -> list[str]:
-    L = [f"### G3 — 기간구조 (차월−근월 IV 차 — 변동성 기대의 시간 분포, 음수=단기 스트레스){_flag(row, 'TS_diff', True)}"]
+    L = [f"### G3 — 기간구조 (차월−근월 IV 차 — 음수면 단기 불안){_flag(row, 'TS_diff', True)}"]
     dte = row.get("Front_DTE")
-    L.append(f"- TS_diff **{_f(row['TS_diff'], '{:+.2f}')}%p** ({_pcts(row, 'TS_diff')}) · "
-             f"**잔존 {_f(dte, '{:.0f}')}일** (함정 5: TS 는 항상 잔존만기 병기)")
+    L.append(f"- TS_diff **{_f(row['TS_diff'], '{:+.1f}')}%p** ({_pcts(row, 'TS_diff')}) · **잔존 {_f(dte, '{:.0f}')}일**")
     # 조건부 백분위 (개선 4, 2026-07-29) — 무조건부 백분위는 만기근접 기계 효과와
     # 진짜 단기 스트레스를 섞는다. 같은 DTE 대(帶)의 과거만 대비한 위치를 병기한다.
     pc, bk = row.get("TS_diff__P_cond"), row.get("TS_diff__cond_bucket")
@@ -388,32 +377,28 @@ def _g3(df, i, row) -> list[str]:
         #           ② 그 외엔 괴리 크기만 (실측 90%ile = 9.5 → 임계 15)
         straddle = ((pfull <= FLAG_LO) != (pc <= FLAG_LO)) or ((pfull >= FLAG_HI) != (pc >= FLAG_HI))
         if straddle:
-            tail = (f" — **⚠ 판정 갈림**: 무조건부는 {'극단' if (pfull <= FLAG_LO or pfull >= FLAG_HI) else '평범'}"
-                    f", 조건부는 {'극단' if (pc <= FLAG_LO or pc >= FLAG_HI) else '평범'}. "
-                    "**조건부 우선 판독** — 무조건부 쪽이 만기근접 기계 효과를 이상치로 오인한 후보 "
-                    "(함정 5). 실측: 이 갈림은 4.4% 발생, 그중 D5-8 버킷이 36%")
+            tail = (f" — **⚠ 판정 갈림**: 전체 기준 {'극단' if (pfull <= FLAG_LO or pfull >= FLAG_HI) else '평범'}"
+                    f" / 같은 잔존 기준 {'극단' if (pc <= FLAG_LO or pc >= FLAG_HI) else '평범'}. 같은 잔존 기준 우선")
         elif gap >= TS_COND_DIVERGE:
-            tail = (f" — 두 기준 괴리 {gap:.0f}%ile포인트 (실측 90%ile = 9.5). "
-                    "무조건부 위치의 일부는 만기근접 효과일 후보")
+            tail = f" — 전체 기준과 {gap:.0f}%ile포인트 차이, 일부는 만기 효과 가능성"
         else:
-            tail = " — 두 기준 정합, 만기근접 효과로 설명되지 않는 위치"
+            tail = " — 만기 영향 작음"
         # [2026-08-28] 무조건부(전체기간) 백분위는 **표시하지 않는다** — 판정에는 계속
         # 쓴다(straddle·gap 이 pfull 로 계산된다). 화면에 두 숫자를 나란히 두면 어느
         # 쪽을 읽어야 하는지가 매번 헷갈렸고, 답은 항상 '조건부'다.
-        L.append(f"- **조건부 위치**: 같은 잔존일수대({bk}) 과거 대비 **{pc:.0f}%ile**" + tail)
+        L.append(f"- 같은 잔존일수({bk}) 대비 **{pc:.0f}%ile**" + tail)
     if _fin(dte) and dte <= DTE_GUARD:
-        L.append(f"- ⚠ 가드(함정 5): 잔존 ≤{DTE_GUARD}일 — 만기근접 왜곡 후보 (음편향·산포 2배 구간, 플래그 신뢰도 ↓)")
+        L.append(f"- ⚠ 가드: 잔존 {DTE_GUARD}일 이하 — 만기 근접으로 값이 널뜀, 신뢰도 낮음")
     cpn, cpf = row.get("CPgap_next"), row.get("CPgap_front")
     if _fin(cpn) and cpn >= CPGAP_GATE:
-        L.append(f"- ⚠ 가드(함정 8): 차월 ATM C/P IV 괴리 **{cpn:.1f}%p** (근월 {_f(cpf, '{:.1f}')}%p) — "
-                 f"차월 저유동 산출 왜곡 후보, TS_diff 신뢰도 ↓ (임계 {CPGAP_GATE:.0f}%p 초안 · 2026-07-10 실측 18.4%p)")
+        L.append(f"- ⚠ 가드: 차월 ATM 콜·풋 IV 괴리 **{cpn:.1f}%p** (근월 {_f(cpf, '{:.1f}')}%p) — "
+                 "차월 거래 부족, TS_diff 신뢰도 낮음")
     z = row.get("TS_diff__Z")
     if _fin(z) and abs(z) >= 1.5:
         dn, dx = row.get("dATM_IV"), row.get("dATM_IV_next")
         if _fin(dn) and _fin(dx):
             leg = "근월" if abs(dn) >= abs(dx) else "차월"
-            L.append(f"- 귀속(함정 5·8): Δ근월 {dn:+.2f} / Δ차월 {dx:+.2f} → TS 변화는 **{leg} 다리 주도** "
-                     f"({'만기근접·감마 계열 점검' if leg == '근월' else '차월 유동성·괴리 게이트 점검'})")
+            L.append(f"- 기간구조 변화 — **{leg} 주도** (근월 {dn:+.1f} / 차월 {dx:+.1f})")
     return L
 
 
@@ -436,15 +421,14 @@ def _oi_drift_lines(df, i, row) -> list[str]:
         share = abs(spot) / (abs(pos) + abs(spot)) * 100 if (abs(pos) + abs(spot)) > 0 else np.nan
         lead = "스팟" if abs(spot) > abs(pos) else "포지션"
         verdicts.append(lead)
-        out.append(f"  - {kor}: Δ괴리 {tot:+.1%} = 포지션 {pos:+.1%} + 스팟 {spot:+.1%} "
-                   f"(스팟 성분 비중 {_f(share, '{:.0f}')}% → **{lead} 주도**)")
+        out.append(f"  - {kor} {tot:+.1%} = 포지션 {pos:+.1%} + 지수 {spot:+.1%} (지수 몫 {_f(share, '{:.0f}')}%)")
     if not out:
         return []
     # [2026-08-28] 'gap = C/S − 1 이라 지수가 움직이면…' 정의 설명은 매일 같은 상수문이라
     # 제거. 헤더는 하위 불릿(콜·풋)의 부모 자리를 지키는 최소 형태만 남긴다 —
     # report_layout.parse_report 가 `  - ` 를 직전 `- ` 항목에 접어 넣으므로 헤더를
     # 통째로 지우면 분해 줄이 엉뚱하게 'OI 중심 괴리' 줄에 달라붙는다.
-    head = ["- **Δ괴리 분해**: 두 성분으로 분리:"]
+    head = ["- **OI 중심 이동**:"]
     # ⚠ 결론줄 발화 규칙 (2026-07-29 실측): **스팟 주도가 정상 상태**다 —
     # 콜 82.0% / 풋 78.7% 의 날에 스팟이 주도하고, |등락|<0.5% 인 평온한 날조차
     # 스팟 비중 중앙 67.1%. 따라서 "스팟 주도"를 결론으로 매일 외치면 노이즈 발생기가 된다.
@@ -457,36 +441,26 @@ def _oi_drift_lines(df, i, row) -> list[str]:
         # 읽으면 안 된다. 롤 근접 제외 시 포지션 주도는 13.1% → 9.8% 로 줄어든다.
         dsr = _days_since_roll(df, i)
         near_roll = dsr is not None and dsr <= ROLL_GUARD_DAYS
-        tail = ["  - ⇒ **포지션 성분 주도 — 특기사항** (실측 13.1%: 콜·풋 동시). "
-                "지수 이동으로 설명되지 않는 OI 재배치 후보. OI 는 매수·매도 쌍이므로 "
-                "방향 해석은 금지 (함정 6)"
-                + (f". **⚠ 단 롤 후 {dsr}거래일 — 만기 통과로 한 월물 OI 가 통째로 사라진 "
-                   "기계 효과일 수 있다 (함정 1). 포지션 주도일의 46.9%가 롤 ≤5일 구간에 "
-                   "몰려 있음(기준선 29.2%) — 이 구간의 '재배치' 판정은 신뢰도 ↓**"
-                   if near_roll else
-                   " (롤에서 충분히 떨어진 날 — 만기 리셋으로는 설명되지 않음)")]
+        tail = ["  - ⇒ **⚠ 포지션 재배치 가능성** — 지수 이동으로 설명 안 됨 (매수·매도 방향은 알 수 없음)"
+                + (f". 단 롤 후 {dsr}거래일 — 만기 정리 효과일 수 있어 신뢰도 낮음" if near_roll else "")]
     elif verdicts and all(v == "스팟" for v in verdicts) and _fin(big_dgap) and big_dgap >= OI_DGAP_NOTE:
-        tail = [f"  - ⇒ ⚠ 괴리가 {big_dgap:.1f}%p 나 움직였는데 **거의 전부 지수 이동의 산물** "
-                f"(|Δ괴리| ≥ {OI_DGAP_NOTE:.0f}%p 는 상위 2.1%). 포지션 재배치로 읽지 말 것 — "
-                "이 규모의 변화가 서술에 잡히면 '바벨 형성' 같은 오독을 부른다"]
+        tail = [f"  - ⇒ ⚠ {big_dgap:.1f}%p 이동은 거의 전부 지수가 움직인 결과 — 포지션 재배치 아님"]
     return head + out + tail
 
 
 def _g4(df, i, row) -> list[str]:
-    L = [f"### G4 — 미결제 분포 (옵션 미결제약정의 지형 — 포지션 재고가 쌓인 곳){_flag(row, 'PCR_OI_all', True)}"]
+    L = [f"### G4 — 미결제 분포 (옵션 계약 재고가 쌓인 곳){_flag(row, 'PCR_OI_all', True)}"]
     dte = row.get("Front_DTE")
     L.append(f"- PCR(전월물) **{_f(row['PCR_OI_all'])}** ({_pcts(row, 'PCR_OI_all')}) · "
-             f"ΔOI {_f(row.get('dOI_total_pct'), '{:+.1f}')}% · OI {_f(row.get('OI_total'), '{:,.0f}')} · "
+             f"OI {_f(row.get('OI_total'), '{:,.0f}')} ({_f(row.get('dOI_total_pct'), '{:+.1f}')}%) · "
              f"만기 D-{_f(dte, '{:.0f}')}")
-    L.append(f"- OI 중심 괴리(vs S): 콜 {_f(row.get('OI_center_call_gap'), '{:+.1%}')} / "
+    L.append(f"- 지수 대비 OI 중심: 콜 {_f(row.get('OI_center_call_gap'), '{:+.1%}')} / "
              f"풋 {_f(row.get('OI_center_put_gap'), '{:+.1%}')} · "
-             f"상위5 집중도: 콜 {_f(row.get('OI_conc_call'), '{:.0%}')} / 풋 {_f(row.get('OI_conc_put'), '{:.0%}')} "
-             f"(신규 상장 행사가 OI 극소는 정상 — 명세서 G4 ⚠)")
+             f"상위 5개 집중도: 콜 {_f(row.get('OI_conc_call'), '{:.0%}')} / 풋 {_f(row.get('OI_conc_put'), '{:.0%}')}")
     L += _oi_drift_lines(df, i, row)
     dsr = _days_since_roll(df, i)
     if dsr is not None and dsr <= ROLL_GUARD_DAYS:
-        L.append(f"- ⚠ 가드(함정 1): 롤 후 {dsr}거래일 — OI·PCR 변화는 만기 리셋/신월물 재구축의 기계적 왜곡 후보. "
-                 "해석 전 만기 캘린더 확인")
+        L.append(f"- ⚠ 가드: 롤 후 {dsr}거래일 — OI·PCR 변화에 만기 교체 효과 섞임")
     # [2026-08-28] '고정 원칙(함정 6)' 줄 제거 — 값과 무관하게 매일 똑같이 나오던
     # 상수문이다. 원칙 자체는 폐기가 아니라 이관: 각주의 `docs/해석노트.md 함정 1~13`
     # 이 정본이고, 포지션 주도일에는 _oi_drift_lines 의 결론줄이 '방향 해석 금지'를
@@ -495,11 +469,10 @@ def _g4(df, i, row) -> list[str]:
 
 
 def _g5(df, i, row) -> list[str]:
-    L = [f"### G5 — VKOSPI (거래소 공식 모델프리 변동성지수 — ATM IV 와의 괴리 = OTM 꼬리 보험료의 두께){_flag(row, 'VK', True)}"]
-    L.append(f"- VK **{_f(row['VK'])}** ({_pcts(row, 'VK')}) · ΔVK {_f(row.get('dVK'), '{:+.2f}')}")
+    L = [f"### G5 — VKOSPI (거래소 공식 변동성지수){_flag(row, 'VK', True)}"]
+    L.append(f"- VK **{_f(row['VK'])}** ({_pcts(row, 'VK')}) · 전일 대비 {_f(row.get('dVK'), '{:+.2f}')}")
     if not _fin(row.get("VK")):
-        L.append(f"- {MISSING_PREFIX}당일 VKOSPI 미수집 (LLV KRX 수집 실패) — VK·basis·basis_adj "
-                 "판정 보류 ('—' 는 0 이 아니라 값 없음)")
+        L.append(f"- {MISSING_PREFIX}당일 VKOSPI 미수집 — VK·꼬리 보험료 판정 보류")
     basis = row.get("VK_basis")
     # 개선 6 (2026-08-04): **주(主) 서술은 만기조정 basis**.
     # VKOSPI 는 30 달력일 상수만기라 근월 잔존이 줄수록 무게중심이 차월로 옮겨간다 —
@@ -509,21 +482,14 @@ def _g5(df, i, row) -> list[str]:
     blend = row.get("ATM_blend30")
     bias = row.get("VK_basis_bias")
     if _fin(adj):
-        L.append(f"- **basis_adj(VK − 30일보간ATM) {_f(adj, '{:+.2f}')}%p** ({_pcts(row, 'VK_basis_adj')})"
-                 f"{_flag(row, 'VK_basis_adj')} — ★ 정본. 30일 보간 ATM {_f(blend)} "
-                 f"(근월 가중 {_f(w, '{:.0%}')} · 잔존 {_f(row.get('Front_CDTE'), '{:.0f}')}/"
-                 f"{_f(row.get('Next_CDTE'), '{:.0f}')} 달력일)")
+        L.append(f"- **꼬리 보험료(basis_adj) {_f(adj, '{:+.1f}')}%p** ({_pcts(row, 'VK_basis_adj')})"
+                 f"{_flag(row, 'VK_basis_adj')} · 30일 ATM {_f(blend, '{:.1f}')}")
     # 개선 1 (2026-07-29): basis 에 다른 게이지와 동일한 백분위 체계 부여.
     # 종전에는 절대 임계(±BASIS_NOTE)만 있어 "이 레짐에서 이례적인가"를 판정할 수 없었다.
-    L.append(f"- basis(VK−근월ATM) {_f(basis, '{:+.2f}')}%p ({_pcts(row, 'VK_basis')})"
-             f"{_flag(row, 'VK_basis')}")
+    L.append(f"- 만기 미조정(basis) {_f(basis, '{:+.1f}')}%p ({_pcts(row, 'VK_basis')}){_flag(row, 'VK_basis')}")
     # 만기왜곡분 고지 — 두 basis 가 크게 갈리는 날은 naive 를 신호로 읽으면 안 된다.
     if _fin(bias) and abs(bias) >= BASIS_BIAS_NOTE:
-        ts = row.get("TS_diff")
-        L.append(f"- ⚠ 가드: 두 basis 차이 **{bias:+.2f}%p** "
-                 f"= 지수 무게중심이 차월로 {_f(1 - w if _fin(w) else np.nan, '{:.0%}')} 쏠린 데서 오는 "
-                 f"**기계적 성분** (≈ (1−w)×TS_diff = {_f((1 - w) * ts if _fin(w) and _fin(ts) else np.nan, '{:+.2f}')}). "
-                 "표면 변화가 아니므로 naive basis 의 백분위·플래그를 꼬리 신호로 읽지 말 것")
+        L.append(f"- ⚠ 가드: 두 basis 차이 **{bias:+.1f}%p** 는 만기 구성에서 온 기계적 몫 — 만기 미조정 값은 꼬리 신호로 보지 않음")
     bp60 = row.get("VK_basis_adj__P_roll60")
     bflag = row.get("VK_basis_adj__flag")
     bflag = bflag if isinstance(bflag, str) else ""
@@ -532,29 +498,22 @@ def _g5(df, i, row) -> list[str]:
     # (ATM_IV 20.4 · TS_diff 18.5 · VK 21.5 · VRP 18.2%). 2026-07-29 검증.
     if _fin(adj) and ("HIGH" in bflag or "LOW" in bflag):
         thick = "HIGH" in bflag
-        L.append(f"- 관측: basis_adj 롤60 {_f(bp60, '{:.0f}')}%ile — 최근 레짐 대비 꼬리가 "
-                 f"{'두꺼운 쪽' if thick else '얇은 쪽'} (만기 효과 제거 후)")
+        L.append(f"- 관측: 꼬리 보험료 롤60 {_f(bp60, '{:.0f}')}%ile — {'두꺼운 쪽' if thick else '얇은 쪽'}")
     # 가드 — basis 는 ΔATM_IV 에 강하게 조건부다 (개선 1 적용 직후 실측으로 드러남).
     # ATM 이 튄 날 basis 가 낮은 것은 '꼬리가 얇아졌다'가 아니라 'ATM 이 올라갔다'의 거울상일 수 있다.
     div = row.get("dATM_IV")
     if _fin(div) and abs(div) >= DIV_SPIKE and _fin(bp60) and bp60 <= BASIS_GUARD_PCT:
-        L.append(f"- ⚠ 가드(basis 조건부): 당일 ΔATM_IV {div:+.1f}%p (|Δ| ≥ {DIV_SPIKE:.0f}%p) — "
-                 "이 구간에서는 basis 하위 백분위가 **평상시보다 흔하다** "
-                 "(실측 n=14: 롤60 중앙 5.8%ile · 음수 50% vs 평상시 48%ile · 음수 1.6%). "
-                 "무조건부 백분위의 LOW 를 꼬리 신호로 단정하지 말 것. "
-                 "※ ΔATM 조건부 백분위는 **표본 부족으로 만들지 않기로 결정**(2026-07-29) — "
-                 "이 가드가 그 자리를 대신한다 (해석노트 함정 10)")
+        L.append(f"- ⚠ 가드: ATM IV {div:+.1f}%p 급변일 — 이런 날은 꼬리 보험료 하위권이 흔함 "
+                 "(과거 14일 중앙 6%ile), 꼬리 신호로 보지 않음")
     elif _fin(adj) and abs(adj) >= BASIS_NOTE:
         thick = adj > 0
-        L.append(f"- 관측(절대 임계 ±{BASIS_NOTE:.0f}%p · 백분위 미가용 시 폴백): 모델프리가 30일보간 ATM 대비 {adj:+.1f}%p "
-                 f"{'높음 — 스마일/꼬리 프리미엄 두꺼움 후보' if thick else '낮음 — 스마일 평탄/역전 후보'}")
+        L.append(f"- 관측: 꼬리 보험료 {adj:+.1f}%p — {'두꺼운 쪽' if thick else '얇은 쪽'}")
     if _is_expiry_day(df, i):
         dvk = row.get("dVK")
         if _fin(dvk) and dvk < 0:
-            L.append(f"- ⚠ 가드(함정 9): 만기일 VK {dvk:+.2f} — **이벤트 프리미엄 소멸 후보** "
-                     "(2015~ 실증: 만기일 ΔVK 평균 −0.70·음수 71%). 위험 인식 완화로 단정 금지, D+2 반등 경향")
+            L.append(f"- ⚠ 가드: 만기일 VK {dvk:+.2f} — 만기 효과 가능성 (과거 만기일의 71%가 하락), 진정 신호로 보지 않음")
         else:
-            L.append("- 가드(함정 9): 오늘은 만기일 — VK·VRP 변화에 만기 통과(달력) 효과 병기")
+            L.append("- 가드: 만기일 — VK·VRP 변화에 만기 효과 섞임")
     return L
 
 
@@ -566,10 +525,10 @@ def _headline(df, i, row) -> str:
         if np.isfinite(s0) and np.isfinite(s1) and s0 > 0:
             r = (s1 / s0 - 1) * 100
             tag = " (급변)" if abs(r) >= SHOCK_RET else ""
-            parts.append(f"KOSPI200 {_f(s1)} ({r:+.2f}%){tag}")
+            parts.append(f"KOSPI200 {_f(s1)} ({r:+.1f}%){tag}")
     pf, p60 = row.get("ATM_IV__P_full"), row.get("ATM_IV__P_roll60")
     if np.isfinite(pf) and pf >= REGIME_SAT:
-        parts.append(f"IV 레벨 역사적 포화 (전체 {pf:.0f}%ile) — 레짐 내 위치는 롤60 {_f(p60, '{:.0f}')}%ile")
+        parts.append(f"IV 역대 최상위권 (전체 {pf:.0f}%ile) · 롤60 {_f(p60, '{:.0f}')}%ile")
     else:
         parts.append(f"ATM IV 전체 {_f(pf, '{:.0f}')}%ile · 롤60 {_f(p60, '{:.0f}')}%ile")
     return " · ".join(parts)
@@ -631,8 +590,7 @@ def narrate(df: pd.DataFrame, date=None) -> str:
     L += ["## 요약", f"- {_headline(df, i, row)}", *smart.summary_lines(row), f"- 플래그: {_summary_flags(row, SUMMARY_METRICS)}"]
     miss = missing_inputs(row)
     if miss:
-        L.append(f"- {MISSING_PREFIX}{', '.join(miss)} — LLV 수집 실패, 관련 게이지 판정 보류 "
-                 "(재수집 후 재생성 필요)")
+        L.append(f"- {MISSING_PREFIX}{', '.join(miss)} — LLV 수집 실패, 관련 게이지 판정 보류")
     st, sd = row.get("State8"), row.get("Struct_days")
     if isinstance(st, str) and st:
         tr, td = row.get("VK_trend"), row.get("VK_trend_days")
@@ -640,24 +598,24 @@ def narrate(df: pd.DataFrame, date=None) -> str:
         trtxt = f" · VK {tr} {_f(td, '{:.0f}')}일째" if isinstance(tr, str) and tr else ""
         note = ""
         if st == "하락·백워·VK고":
-            note = " — 위기 한복판형 급락 지문 칸 (급락일의 57%가 이 칸)"
+            note = " — 위기 한복판형 (과거 급락일의 57%)"
         elif st == "하락·백워·VK저":
-            note = " — 위기 초입형 급락 지문 칸 (VK 20~30 급락들 — 2020-02-24·2024-08-02 계열)"
-        L.append(f"- 상태(복합 v0.2): **{st}{arrow}** · 구조 {_f(sd, '{:.0f}')}거래일째{trtxt}{note}")
+            note = " — 위기 초입형 (2020-02-24·2024-08-02 유형)"
+        L.append(f"- 상태: **{st}{arrow}** · 구조 {_f(sd, '{:.0f}')}거래일째{trtxt}{note}")
     guards = []
     dsr = _days_since_roll(df, i)
     if dsr is not None and dsr <= ROLL_GUARD_DAYS:
-        guards.append(f"롤 후 {dsr}거래일 (OI 왜곡 후보)")
+        guards.append(f"롤 후 {dsr}거래일 (OI 왜곡)")
     dte = row.get("Front_DTE")
     if _fin(dte) and dte <= DTE_GUARD:
-        guards.append(f"잔존 {dte:.0f}일 (TS 왜곡 후보)")
+        guards.append(f"잔존 {dte:.0f}일 (기간구조 왜곡)")
     if i > 0 and (d - df.at[i - 1, "Date"]) > pd.Timedelta(days=12):
-        guards.append("수집 갭 직후 (Δ 계열 무효 — 함정 4)")
+        guards.append("수집 공백 직후 (전일 대비 값 무효)")
     if np.isfinite(row["VRP"]) and row["VRP"] < 0:
-        st = {"후행": "후행 잔상 후보", "진행중": "쇼크 진행중 (혼재)", "선행": "선행 조기경보 후보"}
+        st = {"후행": "(쇼크 잔상)", "진행중": "(쇼크 진행 중)", "선행": "(조기경보 가능성)"}
         guards.append("VRP 음전환 " + st[vrp_state(df, i)[0]])
     if _is_expiry_day(df, i):
-        guards.append("만기일 — 이벤트 프리미엄 소멸 후보 (함정 9)")
+        guards.append("만기일 (만기 효과)")
     L.append(f"- 가드: {' · '.join(guards) if guards else '해당 없음'}")
     L.append("")
 
@@ -672,7 +630,6 @@ def narrate(df: pd.DataFrame, date=None) -> str:
 
     # ── 각주 ──
     L += ["---",
-          "_원칙: 스마트머니의 헤지·베팅 흔적으로 읽고, 과거 성적으로 확인된 만큼만 방향에 무게를 싣는다. 매매 권고 아님._",
-          "_스마트머니 = 행사가별 보험료 변화에서 지수·만기 효과를 뺀 추정이며 투자자별 자료가 아님._",
-          "_근거: docs/지표명세서_v0.1.md §7 · docs/해석노트.md 함정 1~13 (+5-보충)_"]
+          "_무게 = 과거 비율, 매매 권고 아님 · 스마트머니 = 보험료 변화로 추정 (투자자별 자료 아님)_",
+          "_근거: docs/지표명세서_v0.1.md · docs/해석노트.md_"]
     return "\n".join(L)

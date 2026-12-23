@@ -260,7 +260,7 @@ def test_v10_4b_narrate_never_prints_full_term():
                       "ATM_IV__P_roll250": 95.0, "ATM_IV__Z": 1.0})
     s2 = _pcts(row2, "ATM_IV")
     assert "전체" not in s2 and "99%ile" not in s2
-    assert "롤60 90%ile · 롤250 95%ile · Z +1.0" == s2
+    assert "롤60 90%ile · 롤250 95%ile" == s2
 
 
 def test_v10_4c_headline_still_uses_p_full():
@@ -274,7 +274,7 @@ def test_v10_4c_headline_still_uses_p_full():
     row = pd.Series({"Date": df.at[1, "Date"], "S": 1088.61,
                      "ATM_IV__P_full": 95.0, "ATM_IV__P_roll60": 2.0})
     head = _headline(df, 1, row)
-    assert "IV 레벨 역사적 포화 (전체 95%ile)" in head   # 여기서는 전체 %ile 이 정보다
+    assert "IV 역대 최상위권 (전체 95%ile)" in head   # 여기서는 전체 %ile 이 정보다
     assert "롤60 2%ile" in head
 
 
