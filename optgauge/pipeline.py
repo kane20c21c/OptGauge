@@ -22,6 +22,7 @@ from optgauge.data_access import (list_opt_dates, load_opt_day, load_index,
 from optgauge.metrics import compute_day, postprocess
 from optgauge.normalize import add_layer_b
 from optgauge.composite import add_composite
+from optgauge.smart import add_smart, contracts, flow_day
 
 logger = logging.getLogger("optgauge.pipeline")
 
@@ -78,6 +79,7 @@ def build_metrics_df(start: str = "19000101", end: str = "29991231"):
         yz_src = None
 
     rows, quality = [], []
+    prev_c, prev_s = None, float("nan")          # 스마트머니: 전일 계약표·전일 지수 (2026-12-23)
     t0 = time.time()
     for i, ds in enumerate(dates, 1):
         raw = load_opt_day(ds)
@@ -86,6 +88,9 @@ def build_metrics_df(start: str = "19000101", end: str = "29991231"):
         row, q = compute_day(raw, S, t)
         row["Date"] = pd.to_datetime(ds)
         row["VK"] = vk_map.get(ds, float("nan"))
+        cur_c = contracts(raw)
+        row.update(flow_day(prev_c, cur_c, prev_s, t))
+        prev_c, prev_s = cur_c, S
         rows.append(row)
         q["date"] = ds
         quality.append(q)
@@ -97,9 +102,9 @@ def build_metrics_df(start: str = "19000101", end: str = "29991231"):
 
 
 def build_layer_b_df(df: pd.DataFrame) -> pd.DataFrame:
-    """Layer B(백분위·z·플래그) + 복합 플래그 v0.2 — build_layer_b.py 정본 이동."""
+    """Layer B(백분위·z·플래그) + 복합 플래그 v0.2 + 스마트머니 판정 — build_layer_b.py 정본 이동."""
     g = add_layer_b(df, METRICS, WINDOWS)
-    return add_composite(g)
+    return add_smart(add_composite(g))
 
 
 def build_gauge(out_dir, start: str = "19000101", end: str = "29991231",

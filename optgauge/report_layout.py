@@ -28,6 +28,8 @@ S = {
     "lead": "font-size:13.5px;color:#2b2b2b;margin:0 0 10px;",
     "overall": "background:#f6f9fc;border:1px solid #e1eaf2;border-radius:10px;"
                "padding:10px 14px;font-size:13.5px;color:#243447;margin:10px 0 6px;",
+    "smart": "background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;"
+             "padding:12px 14px;font-size:13.5px;color:#243447;margin:0 0 12px;",
     "overall_lb": "display:block;font-size:11px;color:#7b8794;letter-spacing:.04em;"
                   "margin-bottom:3px;font-weight:700;",
     "g": "border-top:1px solid #e5e9ed;padding:16px 0 6px;",
@@ -80,9 +82,8 @@ CHART_CAP = {
 _EXTRA_PREFIX = ("⚠", "방향 가설", "고정 원칙", "교차확인", "관측")
 
 # [2026-08-28 Kane] 방향 가설은 **대시보드에서도 본문에서 뺀다** — 하단 각주로.
-# 메일(compact)은 종전대로 아예 싣지 않는다(변화 없음). 서술 자체는 계속 생성되므로
-# CLAUDE.md 의 '복수 후보 해석 병기(단정 금지)' 원칙과 보고 각주 선언은 유지된다 —
-# 없애는 게 아니라 자리를 옮기는 것이다.
+# 메일(compact)은 아예 싣지 않는다.
+# 2026-12-23 부터 가설 서술 자체를 만들지 않으므로 옛 보고서를 열 때만 쓰인다.
 _HYPO_PREFIX = ("방향 가설",)
 _MARK_FN = "\x00FN{}\x00"
 _MARK_TAG_F, _MARK_TAG_I = "\x02F\x02", "\x02I\x02"
@@ -137,6 +138,7 @@ class Report:
     guards: list[str]
     sections: list[Section]
     footer: str
+    smart: list[str] = field(default_factory=list)      # 스마트머니 절 (2026-12-23)
 
 
 def parse_report(md: str) -> Report:
@@ -145,9 +147,12 @@ def parse_report(md: str) -> Report:
     date = m.group(1).strip() if m else ""
 
     head_block, _, rest = md.partition("## 게이지 상세")
+    head_block, _, smart_block = head_block.partition("## 스마트머니")
+    smart = [l[2:].strip() for l in smart_block.splitlines() if l.startswith("- ")]
     bullets = [l[2:].strip() for l in head_block.splitlines() if l.startswith("- ")]
     guards = [l[3:].strip() for l in bullets if l.startswith("가드:")]
-    summary = [l for l in bullets if not l.startswith("가드:")]
+    # 무게·스마트머니 두 줄은 위쪽 상자가 보여 준다 — 아래 계기판 줄에는 싣지 않는다
+    summary = [l for l in bullets if not l.startswith(("가드:", "스마트머니:", "**무게:"))]
 
     detail, _, footer_raw = rest.partition("\n---")
     footer = "\n".join(l.strip() for l in footer_raw.splitlines() if l.strip())
@@ -173,7 +178,7 @@ def parse_report(md: str) -> Report:
             gid=gm.group(1), title=title,
             facts=[b for b in items if not b.startswith(_EXTRA_PREFIX)],
             extras=[b for b in items if b.startswith(_EXTRA_PREFIX)]))
-    return Report(date, summary, guards, sections, footer)
+    return Report(date, summary, guards, sections, footer, smart)
 
 
 @dataclass
@@ -311,6 +316,22 @@ def gauge_block(sec: Section, easy_text: str, chart_html: str,
             f'<td valign="top" width="{COL_R}">{right}</td></tr></table></div>')
 
 
+def smart_block(lines: list[str]) -> str:
+    """스마트머니 상자 — 한 줄 결론 → 헤지 → 베팅 → 기계적 → 무게. 색은 무게에만 (상승 빨강 · 경계 파랑)."""
+    if not lines:
+        return ""
+    head = next((l for l in lines if l.startswith("**") and not l.startswith("**무게")), "")
+    lean = next((l for l in lines if l.startswith("**무게")), "")
+    rows = [l for l in lines if l not in (head, lean)]
+    col = "#ef5350" if "상승 쪽" in lean[:20] else "#1976D2" if "경계" in lean[:20] else "#5b6b7c"
+    li = "".join(f'<li style="{S["lie"]}">{inline(l)}</li>' for l in rows)
+    return (f'<div style="{S["smart"]}"><b style="{S["overall_lb"]}">스마트머니는 지금</b>'
+            + (f'<div style="font-size:15px;color:#1a2b3c;margin:0 0 4px;">{inline(head)}</div>' if head else "")
+            + (f'<ul style="{S["ule"]}">{li}</ul>' if li else "")
+            + (f'<div style="border-left:4px solid {col};padding:4px 0 4px 10px;margin-top:8px;color:{col};">{inline(lean)}</div>' if lean else "")
+            + "</div>")
+
+
 def build_body(report: Report, easy: Easy, charts: dict[str, str], *,
                compact: bool, notes: Footnotes | None = None,
                fact_limit: int = 0, head_chart: str = "") -> str:
@@ -331,7 +352,8 @@ def build_body(report: Report, easy: Easy, charts: dict[str, str], *,
                   f'<b style="{S["overall_lb"]}">전체 한 문단</b>{inline(overall)}</div>')
 
     parts = [f'<h1 style="{S["h1"]}">OptGauge 일일 보고 — {report.date}</h1>',
-             f'<p style="{S["sub"]}">KRX 확정본 · 매일 아침 발송</p>']
+             f'<p style="{S["sub"]}">KRX 확정본 · 매일 아침 발송</p>',
+             smart_block(report.smart)]
     if head_chart:
         parts.append(
             f'<table width="100%" cellpadding="0" cellspacing="0" border="0" '
