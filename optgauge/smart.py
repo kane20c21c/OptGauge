@@ -188,10 +188,10 @@ def lean_line(row) -> str:
     if lean not in STATS:
         return "**무게: 판정 보류** — 행사가 자료 부족"
     st = STATS[lean]
-    tail = {"중립": "방향에 무게를 싣지 않음. ", "경계": "헤지 보험료가 콜보다 더 많이 빠졌고 꼬리 보험도 얇음. "}.get(lean, "")
+    tail = {"중립": "방향 없음. ", "경계": "헤지가 콜보다 더 빠졌고 꼬리 보험도 얇음. "}.get(lean, "")
     return (f"**무게: {lean}** — 헤지 쏠림(20일) {row['SM_hedge20__P_roll250']:.0f}%ile · "
             f"꼬리 보험료 두께 {row['VK_basis_adj__P_roll250']:.0f}%ile. {tail}"
-            f"과거 같은 판정 뒤 5거래일 상승 {st['up']}% ({st['days']:,}일 · 평소 {BASE_UP}%)")
+            f"과거 같은 판정 뒤 5거래일 상승 {st['up']}% (평소 {BASE_UP}% · {st['days']:,}일)")
 
 
 def summary_lines(row) -> list[str]:
@@ -222,16 +222,16 @@ def section_lines(row) -> list[str]:
     p, c = row.get("SM_put10__P_roll250"), row.get("SM_call10__P_roll250")
     L = ["## 스마트머니"]
     if not (_fin(p) and _fin(c)):
-        return L + ["- 판정 보류 — 전일과 이어지는 행사가 자료가 부족함", ""]
+        return L + ["- 판정 보류 — 전일과 이어지는 행사가 자료 부족", ""]
     L.append(f"- **{headline(p, c)}**")
     sk = row.get("Skew__P_roll250")
-    sktxt = f" · 스큐 {sk:.0f}%ile ({_word(sk, '하락 대비를 두텁게 유지', '하락 대비 얇음', '하락 대비 보통')})" if _fin(sk) else ""
-    L.append(f"- 헤지 (비중 {WEIGHTS['헤지']}%): 풋 보험료 10일 누적 {p:.0f}%ile — "
+    sktxt = f" · 스큐 {sk:.0f}%ile ({_word(sk, '하락 대비 두터움', '하락 대비 얇음', '하락 대비 보통')})" if _fin(sk) else ""
+    L.append(f"- 헤지: 풋 보험료 10일 누적 {p:.0f}%ile — "
              f"{_word(p, '늘리는 중', '줄이는 중', '평소 수준')}{sktxt}")
-    L.append(f"- 베팅 (비중 {WEIGHTS['베팅']}%): 콜 보험료 10일 누적 {c:.0f}%ile — "
+    L.append(f"- 베팅: 콜 보험료 10일 누적 {c:.0f}%ile — "
              f"{_word(c, '콜을 사들이는 중', '콜을 쫓지 않음', '뚜렷한 베팅 없음')}")
     dv, mech = row.get("dVK"), row.get("SM_dVK_mech")
     if _fin(dv) and _fin(mech):
-        L.append(f"- 기계적 (비중 {WEIGHTS['기계적']}%): VKOSPI {row['VK']:.2f} ({dv:+.2f}) — "
-                 f"지수 등락·만기로 예상되는 몫 {mech:+.2f}, 나머지 {dv - mech:+.2f}")
+        L.append(f"- 기계적: VKOSPI {row['VK']:.2f} ({dv:+.2f}) — "
+                 f"지수·만기 몫 {mech:+.2f}, 나머지 {dv - mech:+.2f}")
     return L + [f"- {lean_line(row)}"] + ledger_line(row) + [""]
