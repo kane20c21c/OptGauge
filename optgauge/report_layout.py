@@ -18,6 +18,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date as _date
+
+from optgauge.readiness import date_line, load_calendar
 
 # ── 인라인 스타일 정본 ─────────────────────────────────────
 S = {
@@ -352,8 +355,12 @@ def build_body(report: Report, easy: Easy, charts: dict[str, str], *,
         intro += (f'<div style="{S["overall"]}">'
                   f'<b style="{S["overall_lb"]}">정리</b>{inline(overall)}</div>')
 
-    parts = [f'<h1 style="{S["h1"]}">OptGauge 일일 보고 — {report.date}</h1>',
-             f'<p style="{S["sub"]}">KRX 확정본</p>',
+    try:   # 본문 첫 줄 = 보는 날 + 종가 기준일 (케인 2026-12-27)
+        when = date_line(_date.fromisoformat(report.date[:10]), load_calendar()) + " · "
+    except ValueError:
+        when = ""
+    parts = [f'<h1 style="{S["h1"]}">OptGauge 일일 보고</h1>',
+             f'<p style="{S["sub"]}">{when}KRX 확정본</p>',
              smart_block(report.smart)]
     if head_chart:
         parts.append(

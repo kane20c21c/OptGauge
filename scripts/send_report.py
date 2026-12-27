@@ -39,7 +39,8 @@ from lib.env_loader import load_env, get_env, get_recipients  # MorningBrief 공
 import narrate_daily as nd  # 차트 빌더 재사용
 from optgauge.data_access import load_gauge
 from optgauge.narrate import MISSING_PREFIX
-from optgauge.readiness import fmt_day, load_calendar, trading_days_between
+from optgauge.readiness import (WEEKDAY_KR, fmt_day, load_calendar, next_trading_day,
+                                trading_days_between)
 from optgauge import report_layout as rl  # 양식 v2 공통 레이아웃 (대시보드와 공유)
 
 SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 465
@@ -70,7 +71,9 @@ def _easy_md(report_date: str) -> str | None:
 
 def subject_for(report_md: str, report_date: str) -> str:
     """메일 제목 — 플래그 + **결측 태그**(2026-12-11: 원천 결측일을 제목에서 바로 알 수 있게)."""
-    subject = f"[R&O: OptG] 일일보고 {report_date}"   # 이름표 (2026-12-16 케인)
+    # 제목 날짜 = 보는 날 하나 (2026-12-27 케인). report_date(종가 기준일)는 첨부·중복방지에 그대로 쓴다.
+    v = next_trading_day(date.fromisoformat(report_date), load_calendar())
+    subject = f"[R&O: OptG] {v:%m%d}({WEEKDAY_KR[v.weekday()]}) 일일보고"
     flags = re.search(r"^- 플래그: (.+)$", report_md, re.M)
     if flags and flags.group(1).strip() != "플래그 없음":
         subject += f" · {flags.group(1).strip()}"

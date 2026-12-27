@@ -68,6 +68,22 @@ def trading_days_between(start: date, end: date, cal: dict[str, bool]) -> list[d
     return out
 
 
+def next_trading_day(d: date, cal: dict[str, bool]) -> date:
+    """d 다음 거래일 = 그 종가 정보를 '보는 날' (케인 2026-12-27)."""
+    n = d + timedelta(days=1)
+    for _ in range(MAX_LOOKBACK):
+        if is_trading_day(n, cal):
+            break
+        n += timedelta(days=1)
+    return n
+
+
+def date_line(basis: date, cal: dict[str, bool]) -> str:
+    """본문 첫 줄 — '12월28일(월) 참고 · 12월24일(목) 종가 기준'."""
+    f = lambda x: f"{x.month}월{x.day}일({WEEKDAY_KR[x.weekday()]})"  # noqa: E731
+    return f"{f(next_trading_day(basis, cal))} 참고 · {f(basis)} 종가 기준"
+
+
 def fmt_day(d: date) -> str:
     return f"{d:%m-%d} ({WEEKDAY_KR[d.weekday()]})"
 
